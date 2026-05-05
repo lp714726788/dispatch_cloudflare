@@ -1,0 +1,22 @@
+name = "dispatch-system"
+main = "src/index.js"
+compatibility_date = "2025-04-01"
+
+# 静态资源
+assets = { directory = "./public", binding = "ASSETS" }
+
+# D1 数据库 (创建后替换 database_id)
+[[d1_databases]]
+binding = "DB"
+database_name = "dispatch-db"
+database_id = "your-database-id-here"
+
+# R2 图片存储
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "dispatch-images"
+
+# JWT 密钥 (务必修改为随机字符串!)
+[vars]
+JWT_SECRET = "change-to-a-random-secret"
+SITE_NAME = "制氧厂派遣单管理系统"

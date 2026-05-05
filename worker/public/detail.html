@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>派遣单详情 - 制氧厂派遣单管理系统</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg navbar-dark">...</nav>
+  <main class="container mt-4">
+    <div id="alert-container"></div>
+    <div class="card shadow">
+      <div class="card-header bg-primary text-white">
+        <div class="d-flex justify-content-between align-items-center">
+          <h4 class="mb-0"><i class="fas fa-clipboard-list"></i> 派遣单详情: <span id="orderNumber"></span></h4>
+          <span id="statusBadge"></span>
+        </div>
+      </div>
+      <div class="card-body" id="orderContent"></div>
+    </div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    const id = getQueryParam('id');
+    async function loadOrder() {
+      showLoading();
+      try {
+        const order = await apiRequest(`/orders/${id}`);
+        renderOrder(order);
+      } catch(e) { if (e) window.location.href = '/'; }
+      hideLoading();
+    }
+
+    function renderOrder(o) {
+      $('#orderNumber').text(o.order_number);
+      $('#statusBadge').html(statusBadge(o.status, o.creator_accepted));
+
+      const labels = [
+        ['紧急程度', urgencyBadge(o.urgency_level)],
+        ['报修单位', o.report_unit],
+        ['报修位置', o.report_location],
+        ['联系人', o.contact_person],
+        ['联系电话', o.contact_phone],
+        ['原因说明', o.reason?.replace(/\n/g, '<br>')],
+        ['希望完工日期', o.expected_complete_date || '-'],
+      ];
+      const receive = [
+        ['接报人', o.receiver],
+        ['接报时间', formatDate(o.receive_time)],
+      ];
+      if (o.assigned_to) {
+        receive.push(['接单人', o.assigned_to.name]);
+        receive.push(['分配时间', formatDate(o.assign_time)]);
+      }
+      const condition = [
+        ['是否具备施工条件', o.site_condition_met ? '<span class="badge bg-success">是</span>' : '<span class="badge bg-danger">否</span>'],
+      ];
+      if (o.handling_opinion) condition.push(['处理意见', o.handling_opinion]);
+      if (o.materials_needed) condition.push(['所需物资准备', o.materials_needed]);
+
+      const proc = [];
+      if (o.processing_status) proc.push(['处理状态', `<span class="badge bg-secondary">${o.processing_status}</span>`]);
+      if (o.process_description) proc.push(['处理过程', o.process_description.replace(/\n/g, '<br>')]);
+      if (o.completion_acceptance) proc.push(['完工验收', o.completion_acceptance]);
+
+      let html = renderSection('基础信息', 'info-circle', labels);
+      html += '<hr>' + renderSection('接报信息', 'phone', receive);
+      html += '<hr>' + renderSection('施工条件', 'hard-hat', condition);
+      if (proc.length) html += '<hr>' + renderSection('处理信息', 'tools', proc);
+
+      // Images
+      html += '<hr><h5 class="mb-3"><i class="fas fa-images"></i> 图片资料</h5>';
+      if (o.status !== 'completed' || !o.creator_accepted) {
+        html += `<div class="mb-3">
+          <form id="uploadForm" enctype="multipart/form-data" class="d-flex gap-2">
+            <input type="file" name="image" class="form-control" accept="image/*" required>
+            <button type="submit" class="btn btn-success"><i class="fas fa-upload"></i> 上传图片</button>
+          </form>
+          <small class="text-muted">图片将自动添加时间戳和上传人信息</small>
+        </div>`;
+      }
+      if (o.images?.length) {
+        html += '<div class="row">';
+        for (const img of o.images) {
+          html += `<div class="col-md-4 mb-3">
+            <div class="card"><a href="${img.url}" target="_blank"><img src="${img.url}" class="card-img-top" alt="图片"></a>
+            <div class="card-body"><p class="card-text small mb-1"><i class="fas fa-user"></i> ${escapeHtml(img.uploaded_by)}</p>
+            <p class="card-text small text-muted"><i class="fas fa-clock"></i> ${formatDate(img.uploaded_at)}</p>
+            <a href="${img.url}" target="_blank" class="btn btn-sm btn-outline-primary w-100"><i class="fas fa-search-plus"></i> 查看大图</a></div></div></div>`;
+        }
+        html += '</div>';
+      } else {
+        html += '<div class="alert alert-info"><i class="fas fa-info-circle"></i> 暂无图片</div>';
+      }
+
+      // Actions
+      html += '<hr><h5 class="mb-3"><i class="fas fa-cog"></i> 操作</h5><div class="d-flex gap-2 flex-wrap">';
+      html += `<button type="button" class="btn btn-info" onclick="location.reload()"><i class="fas fa-sync-alt"></i> 刷新状态</button>`;
+
+      if (o.can_edit) {
+        html += `<a href="/edit.html?id=${o.id}" class="btn btn-warning"><i class="fas fa-edit"></i> 编辑</a>`;
+      }
+      if (o.can_assign) {
+        html += `<form id="assignForm" class="d-inline">
+          <select name="assigned_to" class="form-select d-inline-block w-auto" required>
+            <option value="">选择接单人</option>
+          </select>
+          <button type="submit" class="btn btn-success"><i class="fas fa-share"></i> 分配</button>
+        </form>`;
+      }
+      if (o.can_accept) {
+        html += `<button class="btn btn-success" onclick="doAction('accept')"><i class="fas fa-check"></i> 接单</button>`;
+        html += `<button class="btn btn-danger" onclick="if(confirm('确定拒接?'))doAction('reject')"><i class="fas fa-times"></i> 拒接</button>`;
+      }
+      if (o.can_process) {
+        html += `<form id="processForm" class="d-inline w-100">
+          <div class="mb-2"><label class="form-label">处理状态:</label>
+            <select name="processing_status" class="form-control">
+              <option value="">请选择</option>
+              <option value="计划中">计划中</option>
+              <option value="等待停机处理">等待停机处理</option>
+              <option value="等待备件后更换">等待备件后更换</option>
+            </select></div>
+          <div class="mb-2"><label class="form-label">处理过程:</label>
+            <textarea name="process_description" class="form-control" rows="3">${escapeHtml(o.process_description)}</textarea></div>
+          <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> 保存修改</button>
+        </form>`;
+      }
+      if (o.can_finish) {
+        html += `<button class="btn btn-success" onclick="if(confirm('确定完成并提交验收?'))doAction('finish')"><i class="fas fa-check-circle"></i> 完成</button>`;
+      }
+      if (o.can_acceptance) {
+        html += `<button class="btn btn-success" onclick="if(confirm('确定验收?'))doAction('acceptance')"><i class="fas fa-clipboard-check"></i> 验收</button>`;
+      }
+      if (o.can_delete) {
+        html += `<button class="btn btn-danger" onclick="deleteOrder(${o.id})"><i class="fas fa-trash"></i> 删除</button>`;
+      }
+      html += `<a href="/" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> 返回</a></div>`;
+
+      html += '<hr><div class="row text-muted small"><div class="col-md-6"><i class="fas fa-user"></i> 创建人: ' + escapeHtml(o.created_by?.name || '') + '</div>';
+      html += '<div class="col-md-6 text-end"><i class="fas fa-clock"></i> 创建时间: ' + formatDate(o.created_at) + '</div></div>';
+
+      $('#orderContent').html(html);
+
+      // 加载分配用户列表
+      if (o.can_assign) {
+        try {
+          const users = await apiRequest('/users/list');
+          const sel = document.querySelector('#assignForm select[name="assigned_to"]');
+          if (sel) {
+            users.forEach(u => { sel.innerHTML += `<option value="${u.username}">${escapeHtml(u.name)}</option>`; });
+          }
+        } catch(e) {}
+      }
+    }
+
+    function renderSection(title, icon, rows) {
+      let html = `<h5 class="mb-3"><i class="fas fa-${icon}"></i> ${title}</h5>`;
+      for (const [label, value] of rows) {
+        html += `<div class="row mb-3"><div class="col-md-3"><strong>${label}:</strong></div><div class="col-md-9">${value}</div></div>`;
+      }
+      return html;
+    }
+
+    async function doAction(action) {
+      try {
+        await apiRequest(`/orders/${id}/${action}`, { method: 'POST' });
+        showSuccess('操作成功');
+        loadOrder();
+      } catch(e) {}
+    }
+
+    async function deleteOrder(orderId) {
+      if (!confirm('确定要删除此派遣单吗？此操作不可恢复！')) return;
+      try {
+        await apiRequest(`/orders/${orderId}`, { method: 'DELETE' });
+        showSuccess('已删除');
+        window.location.href = '/';
+      } catch(e) {}
+    }
+
+    $(document).ready(function() {
+      if (!id) { window.location.href = '/'; return; }
+      loadOrder();
+
+      // 委托事件处理动态表单
+      $(document).on('submit', '#assignForm', async function(e) {
+        e.preventDefault();
+        const username = this.assigned_to.value;
+        if (!username) return;
+        try {
+          await apiRequest(`/orders/${id}/assign`, { method: 'POST', body: JSON.stringify({ assigned_to: username }) });
+          showSuccess('分配成功');
+          loadOrder();
+        } catch(e) {}
+      });
+      $(document).on('submit', '#processForm', async function(e) {
+        e.preventDefault();
+        try {
+          await apiRequest(`/orders/${id}/complete`, {
+            method: 'POST',
+            body: JSON.stringify({ processing_status: this.processing_status.value, process_description: this.process_description.value })
+          });
+          showSuccess('处理信息已保存');
+          loadOrder();
+        } catch(e) {}
+      });
+      $(document).on('submit', '#uploadForm', async function(e) {
+        e.preventDefault();
+        const fd = new FormData(this);
+        try {
+          await apiRequest(`/orders/${id}/upload-image`, { method: 'POST', body: fd, isFormData: true });
+          showSuccess('图片上传成功');
+          loadOrder();
+        } catch(e) {}
+      });
+    });
+  </script>
+</body>
+</html>

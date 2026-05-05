@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>首页 - 制氧厂派遣单管理系统</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+  <!-- 导航栏 -->
+  <nav class="navbar navbar-expand-lg navbar-dark">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="/"><i class="fas fa-clipboard-list"></i><span>制氧厂派遣单管理系统</span></a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="navbarNav">
+        <ul class="navbar-nav me-auto">
+          <li class="nav-item"><a class="nav-link active" href="/"><i class="fas fa-home"></i> 首页</a></li>
+          <li class="nav-item"><a class="nav-link" href="/create.html"><i class="fas fa-plus-circle"></i> 派遣单</a></li>
+          <li class="nav-item"><a class="nav-link" href="/search.html"><i class="fas fa-search"></i> 高级搜索</a></li>
+          <li class="nav-item"><a class="nav-link" href="/statistics.html"><i class="fas fa-chart-pie"></i> 统计报表</a></li>
+          <li class="nav-item"><a class="nav-link" href="/data-management.html"><i class="fas fa-database"></i> 数据管理</a></li>
+          <li class="nav-item admin-only" style="display:none;">
+            <a class="nav-link" href="/users/user-list.html"><i class="fas fa-users-cog"></i> 用户管理</a>
+          </li>
+          <li class="nav-item admin-only" style="display:none;">
+            <a class="nav-link" href="/users/operation-logs.html"><i class="fas fa-history"></i> 操作日志</a>
+          </li>
+        </ul>
+        <ul class="navbar-nav">
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" data-bs-toggle="dropdown">
+              <div class="user-avatar">U</div>
+              <span class="user-name">加载中</span>
+              <span class="badge bg-warning ms-2 admin-only" style="display:none;">管理员</span>
+            </a>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><a class="dropdown-item" href="/users/account.html"><i class="fas fa-user-circle"></i> 帐户管理</a></li>
+              <li><a class="dropdown-item" href="/users/change-password.html"><i class="fas fa-key"></i> 修改密码</a></li>
+              <li><hr class="dropdown-divider"></li>
+              <li><a class="dropdown-item text-danger" href="#" onclick="logout()"><i class="fas fa-sign-out-alt"></i> 退出登录</a></li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <!-- 消息容器 -->
+  <main class="container mt-4">
+    <div id="alert-container"></div>
+
+    <!-- 页面标题 -->
+    <div class="row mb-4 fade-in">
+      <div class="col">
+        <h2 class="fw-bold text-dark"><i class="fas fa-clipboard-list text-primary me-2"></i>派遣单列表</h2>
+        <p class="text-muted mb-0">管理和跟踪所有派遣单的状态</p>
+      </div>
+      <div class="col-auto d-flex align-items-center">
+        <a href="/create.html" class="btn btn-primary btn-lg"><i class="fas fa-plus-circle me-2"></i>创建派遣单</a>
+      </div>
+    </div>
+
+    <!-- 统计概览卡片 -->
+    <div class="row mb-4" id="stats-cards"></div>
+
+    <!-- 各状态分组 -->
+    <div id="orders-groups"></div>
+  </main>
+
+  <footer class="footer mt-5 py-3 bg-light">
+    <div class="container text-center">
+      <span class="text-muted">制氧厂派遣单管理系统 &copy; 2026</span>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    const STATUS_CONFIG = [
+      { key: 'pending', title: '待分配', icon: 'clock', cls: 'warning', adminAssign: true },
+      { key: 'assigned', title: '已分配', icon: 'tasks', cls: 'info' },
+      { key: 'accepted', title: '已接单', icon: 'check-circle', cls: 'success' },
+      { key: 'processing', title: '计划中', icon: 'tools', cls: 'secondary' },
+      { key: 'rejected', title: '已拒接', icon: 'times-circle', cls: 'dark' },
+      { key: 'creator_acceptance', title: '待验收', icon: 'clipboard-check', cls: 'primary' },
+      { key: 'completed', title: '已完成', icon: 'check-double', cls: 'success', hideAdmin: true },
+    ];
+
+    async function loadDashboard() {
+      showLoading();
+      try {
+        const orders = await apiRequest('/orders');
+        renderStats(orders);
+        renderGroups(orders);
+      } catch (e) { /* error shown by apiRequest */ }
+      hideLoading();
+    }
+
+    function renderStats(orders) {
+      const total = orders.length;
+      const pending = orders.filter(o => o.status === 'pending').length;
+      const inProgress = orders.filter(o => ['accepted', 'processing'].includes(o.status)).length;
+      const completed = orders.filter(o => o.status === 'completed' && o.creator_accepted).length;
+
+      $('#stats-cards').html(`
+        <div class="col-md-3 mb-3">
+          <div class="stat-card primary">
+            <div class="stat-icon"><i class="fas fa-clipboard-list"></i></div>
+            <div class="stat-value">${total}</div>
+            <div class="stat-label">派遣单总数</div>
+          </div>
+        </div>
+        <div class="col-md-3 mb-3">
+          <div class="stat-card warning">
+            <div class="stat-icon"><i class="fas fa-clock"></i></div>
+            <div class="stat-value">${pending}</div>
+            <div class="stat-label">待分配</div>
+          </div>
+        </div>
+        <div class="col-md-3 mb-3">
+          <div class="stat-card info">
+            <div class="stat-icon"><i class="fas fa-tasks"></i></div>
+            <div class="stat-value">${inProgress}</div>
+            <div class="stat-label">处理中</div>
+          </div>
+        </div>
+        <div class="col-md-3 mb-3">
+          <div class="stat-card success">
+            <div class="stat-icon"><i class="fas fa-check-circle"></i></div>
+            <div class="stat-value">${completed}</div>
+            <div class="stat-label">已完成</div>
+          </div>
+        </div>
+      `);
+    }
+
+    function renderGroups(orders) {
+      let html = '';
+      for (const cfg of STATUS_CONFIG) {
+        let filtered;
+        if (cfg.key === 'creator_acceptance') {
+          filtered = orders.filter(o => o.status === 'completed' && !o.creator_accepted);
+        } else {
+          filtered = orders.filter(o => o.status === cfg.key);
+        }
+        if (filtered.length === 0) continue;
+
+        let title = cfg.title;
+        if (cfg.key === 'assigned' && currentUser && !currentUser.is_admin) title = '已分配给我的';
+
+        html += `
+          <div class="card mb-4">
+            <div class="card-header bg-${cfg.cls} text-white">
+              <h5 class="mb-0"><i class="fas fa-${cfg.icon}"></i> ${title} (${filtered.length})</h5>
+            </div>
+            <div class="card-body">
+              <div class="table-responsive">
+                <table class="table table-hover">
+                  <thead><tr>
+                    <th>编号</th><th>报修单位</th><th>报修位置</th><th>紧急程度</th>
+                    <th>${cfg.key === 'processing' ? '处理状态' : (cfg.key === 'assigned' ? '分配时间' : '更新时间')}</th>
+                    <th>操作</th>
+                  </tr></thead>
+                  <tbody>
+                    ${filtered.map(o => renderOrderRow(o, cfg.key)).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (!html) {
+        html = '<div class="alert alert-info text-center"><i class="fas fa-inbox"></i> 暂无派遣单</div>';
+      }
+      $('#orders-groups').html(html);
+    }
+
+    function renderOrderRow(order, groupKey) {
+      const timeField = groupKey === 'processing' ? (order.processing_status || '-')
+        : formatDate(groupKey === 'assigned' ? order.assign_time : order.updated_at);
+
+      return `
+        <tr>
+          <td><a href="/detail.html?id=${order.id}">${escapeHtml(order.order_number)}</a></td>
+          <td>${escapeHtml(order.report_unit)}</td>
+          <td>${escapeHtml(order.report_location)}</td>
+          <td>${urgencyBadge(order.urgency_level)}</td>
+          <td>${timeField}</td>
+          <td>
+            <a href="/detail.html?id=${order.id}" class="btn btn-sm btn-primary"><i class="fas fa-eye"></i> 查看</a>
+            ${(groupKey === 'pending' && currentUser?.is_admin) ? `<a href="/detail.html?id=${order.id}" class="btn btn-sm btn-success"><i class="fas fa-share"></i> 分配</a>` : ''}
+            ${(groupKey === 'pending' || currentUser?.is_admin) ? `<a href="javascript:deleteOrder(${order.id})" class="btn btn-sm btn-danger" onclick="return confirm('确定要删除吗？')"><i class="fas fa-trash"></i> 删除</a>` : ''}
+          </td>
+        </tr>
+      `;
+    }
+
+    async function deleteOrder(id) {
+      if (!confirm('确定要删除此派遣单吗？此操作不可恢复！')) return;
+      try {
+        await apiRequest(`/orders/${id}`, { method: 'DELETE' });
+        showSuccess('派遣单已删除');
+        loadDashboard();
+      } catch (e) {}
+    }
+
+    $(document).ready(() => {
+      loadDashboard();
+      // 每10秒自动刷新
+      setInterval(loadDashboard, 10000);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>高级搜索 - 制氧厂派遣单管理系统</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg navbar-dark">...</nav>
+  <main class="container mt-4">
+    <div id="alert-container"></div>
+    <div class="card mb-4">
+      <div class="card-header bg-primary text-white"><h5 class="mb-0"><i class="fas fa-search"></i> 高级搜索</h5></div>
+      <div class="card-body">
+        <form id="searchForm" class="row g-3">
+          <div class="col-md-4"><input type="text" name="keyword" class="form-control" placeholder="关键词搜索(编号/单位/位置等)"></div>
+          <div class="col-md-2">
+            <select name="status" class="form-control">
+              <option value="">全部状态</option>
+              <option value="pending">待分配</option><option value="assigned">已分配</option>
+              <option value="accepted">已接单</option><option value="processing">计划中</option>
+              <option value="rejected">已拒接</option><option value="completed">已完成</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <select name="urgency" class="form-control">
+              <option value="">全部紧急程度</option>
+              <option value="一般设备">一般设备</option><option value="一般安全">一般安全</option><option value="重大风险源">重大风险源</option>
+            </select>
+          </div>
+          <div class="col-md-2"><input type="date" name="date_from" class="form-control" placeholder="开始日期"></div>
+          <div class="col-md-2"><input type="date" name="date_to" class="form-control" placeholder="结束日期"></div>
+          <div class="col-12"><button type="submit" class="btn btn-primary"><i class="fas fa-search"></i> 搜索</button></div>
+        </form>
+      </div>
+    </div>
+    <div id="results"><div class="alert alert-info text-center"><i class="fas fa-info-circle"></i> 请输入搜索条件</div></div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    $('#searchForm').on('submit', async function(e) {
+      e.preventDefault();
+      const params = new URLSearchParams($(this).serialize()).toString();
+      showLoading();
+      try {
+        const data = await apiRequest(`/orders/search?${params}`);
+        renderResults(data);
+      } finally { hideLoading(); }
+    });
+
+    function renderResults(data) {
+      if (!data.orders?.length) {
+        $('#results').html('<div class="alert alert-warning text-center"><i class="fas fa-inbox"></i> 未找到匹配的派遣单</div>');
+        return;
+      }
+      let html = `<div class="card"><div class="card-header bg-success text-white"><h5 class="mb-0">搜索结果 (${data.total} 条)</h5></div>
+        <div class="card-body"><div class="table-responsive"><table class="table table-hover">
+        <thead><tr><th>编号</th><th>报修单位</th><th>报修位置</th><th>紧急程度</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead><tbody>`;
+      for (const o of data.orders) {
+        html += `<tr><td><a href="/detail.html?id=${o.id}">${escapeHtml(o.order_number)}</a></td>
+          <td>${escapeHtml(o.report_unit)}</td><td>${escapeHtml(o.report_location)}</td>
+          <td>${urgencyBadge(o.urgency_level)}</td>
+          <td>${statusBadge(o.status)}</td>
+          <td>${formatDate(o.created_at)}</td>
+          <td><a href="/detail.html?id=${o.id}" class="btn btn-sm btn-primary"><i class="fas fa-eye"></i> 查看</a></td></tr>`;
+      }
+      html += '</tbody></table></div></div></div>';
+      $('#results').html(html);
+    }
+  </script>
+</body>
+</html>

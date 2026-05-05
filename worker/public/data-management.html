@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>数据管理 - 制氧厂派遣单管理系统</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg navbar-dark">...</nav>
+  <main class="container mt-4">
+    <div id="alert-container"></div>
+    <h2 class="fw-bold mb-4"><i class="fas fa-database text-primary me-2"></i>数据管理</h2>
+
+    <div class="row">
+      <div class="col-md-6 mb-4">
+        <div class="card"><div class="card-header bg-success text-white"><h5 class="mb-0"><i class="fas fa-file-excel"></i> 导出 Excel</h5></div>
+          <div class="card-body">
+            <div class="mb-3">
+              <label class="form-label">日期范围</label>
+              <select id="dateRangeType" class="form-control">
+                <option value="all">全部数据</option>
+                <option value="month">按月导出</option>
+                <option value="year">按年导出</option>
+                <option value="custom">自定义范围</option>
+              </select>
+            </div>
+            <div id="monthSelector" class="mb-3" style="display:none">
+              <label class="form-label">选择月份</label>
+              <input type="month" id="yearMonth" class="form-control">
+            </div>
+            <div id="yearSelector" class="mb-3" style="display:none">
+              <label class="form-label">选择年份</label>
+              <select id="yearOnly" class="form-control"></select>
+            </div>
+            <div id="customSelector" class="mb-3" style="display:none">
+              <div class="row"><div class="col"><label>开始日期</label><input type="date" id="dateFrom" class="form-control"></div>
+              <div class="col"><label>结束日期</label><input type="date" id="dateTo" class="form-control"></div></div>
+            </div>
+            <button class="btn btn-success" onclick="exportCsvFiltered()"><i class="fas fa-download"></i> 导出 CSV</button>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 mb-4">
+        <div class="card"><div class="card-header bg-info text-white"><h5 class="mb-0"><i class="fas fa-file-code"></i> 数据备份与恢复</h5></div>
+          <div class="card-body">
+            <p>导出 JSON 格式的完整数据备份（含图片元数据）。</p>
+            <button class="btn btn-info mb-3" onclick="exportJson()"><i class="fas fa-download"></i> 导出 JSON 备份</button>
+            <hr>
+            <p class="text-muted small">导入功能（仅厂长可用）请通过 API 接口操作。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    function populateYear() {
+      const sel = $('#yearOnly');
+      if (sel.children().length) return;
+      const y = new Date().getFullYear();
+      for (let i = y; i >= y-5; i--) sel.append(`<option value="${i}">${i}年</option>`);
+    }
+    $('#dateRangeType').on('change', function() {
+      $('.monthSelector, #yearSelector, #customSelector').hide();
+      switch (this.value) {
+        case 'month': $('#monthSelector').show(); break;
+        case 'year': $('#yearSelector').show(); populateYear(); break;
+        case 'custom': $('#customSelector').show(); break;
+      }
+    });
+    async function exportCsvFiltered() {
+      const type = $('#dateRangeType').val();
+      const params = new URLSearchParams({ date_range_type: type });
+      if (type === 'month') params.set('year_month', $('#yearMonth').val());
+      if (type === 'year') params.set('year_only', $('#yearOnly').val());
+      if (type === 'custom') { params.set('date_from', $('#dateFrom').val()); params.set('date_to', $('#dateTo').val()); }
+      window.open(`/api/export/csv-filtered?${params.toString()}`, '_blank');
+    }
+    async function exportJson() {
+      window.open('/api/export/json', '_blank');
+    }
+  </script>
+</body>
+</html>

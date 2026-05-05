@@ -1,0 +1,22 @@
+{
+  "name": "dispatch-system-worker",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "init-db": "wrangler d1 execute dispatch-db --file=./schema.sql",
+    "seed-db": "node scripts/seed-db.cjs",
+    "migrate": "node scripts/migrate-django.cjs"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "exceljs": "^4.4.0",
+    "itty-router": "^5.0.18"
+  },
+  "devDependencies": {
+    "better-sqlite3": "^11.0.0",
+    "wrangler": "^4.87.0"
+  }
+}
